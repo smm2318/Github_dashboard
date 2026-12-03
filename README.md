@@ -42,11 +42,27 @@ OAuth tokens are held on the server in memory for up to eight hours. A server re
 
 Run `npm test` to exercise sign-in, paginated imports, partial results, and notification updates against a simulated GitHub API.
 
-## GitHub Actions
+<!-- coderabbit-ai-generated:v1 -->
 
-[Build Mergepoint](https://github.com/smm2318/Github_dashboard/actions/workflows/mergepoint.yml) runs the tests and uploads `mergepoint.zip` on each push. Open a successful run and download **mergepoint.zip** from **Artifacts**. Extract it and use the local setup above. Actions produces a download; hosting the app and its OAuth callback requires a Node.js server.
+<!-- coderabbit-ai-generated-section:v1:fbf8c3c3fe4ac1862e33da74c6581d9f492c3ddedccd7dfffbd40e521d76131e -->
 
-Only commit blank OAuth fields in `.env.example`. Keep actual credentials in the ignored local `.env` or in the environment settings of the server where you host Mergepoint.
+## Download a portable build
+
+Open a successful [Build Mergepoint run](https://github.com/smm2318/Github_dashboard/actions/workflows/mergepoint.yml) and download the ZIP for your operating system from **Artifacts**:
+
+| System | Artifact | Launcher |
+| --- | --- | --- |
+| Windows (x64) | `mergepoint-windows.zip` | `Start-Mergepoint.cmd` |
+| macOS (Apple Silicon or Intel) | `mergepoint-macos.zip` | `Start-Mergepoint.command` |
+| Linux (x64, glibc) | `mergepoint-linux.zip` | `./start-mergepoint.sh` |
+
+Extract the entire ZIP and run the launcher from the extracted folder. Node.js is included. Mergepoint starts locally and opens your default browser; if it doesn't open automatically, visit [http://localhost:3000](http://localhost:3000). Keep the launcher terminal open while using the dashboard. Press Ctrl+C to stop it.
+
+The app starts with sample data. To connect GitHub, follow the OAuth setup above and place your private `.env` beside the launcher. If you change the port, update both `PORT` and `APP_URL`, and use the matching callback URL in GitHub.
+
+GitHub Actions runs the tests and verifies that each archive launches before uploading it. Keep actual credentials in your ignored local `.env` or in your server environment. The downloadable template has blank OAuth fields.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

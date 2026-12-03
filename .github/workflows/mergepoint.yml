@@ -9,7 +9,19 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            runner: windows-2025
+          - platform: macos
+            runner: macos-15
+          - platform: linux
+            runner: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -21,24 +33,17 @@ jobs:
 
       - run: npm test
 
-      - name: Package app
+      - name: Build and verify portable app
+        shell: bash
+        env:
+          TARGET: ${{ matrix.platform }}
         run: |
-          if ! cmp -s .env.example - <<'ENV'
-          APP_URL=http://localhost:3000
-          GITHUB_CLIENT_ID=
-          GITHUB_CLIENT_SECRET=
-          PORT=3000
-          ENV
-          then
-            echo '.env.example must match the safe defaults with blank OAuth credentials.' >&2
-            exit 1
-          fi
-          git archive --format=zip --prefix=mergepoint/ -o "$RUNNER_TEMP/mergepoint.zip" HEAD -- \
-            server.js github.js package.json public README.md .gitignore .env.example
+          node scripts/package-desktop.mjs "$TARGET" "${RUNNER_TEMP}"
+          node scripts/smoke-desktop.mjs "${RUNNER_TEMP}/mergepoint-${TARGET}.zip"
 
       - name: Upload app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: ${{ runner.temp }}/mergepoint.zip
+          path: ${{ runner.temp }}/mergepoint-${{ matrix.platform }}.zip
           archive: false
           if-no-files-found: error
