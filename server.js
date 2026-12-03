@@ -11,6 +11,10 @@ const assets = new Map([
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   ['/assets/graph.svg', ['assets/graph.svg', 'image/svg+xml']],
   ['/assets/mark.svg', ['assets/mark.svg', 'image/svg+xml']],
+  ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json']],
+  ['/assets/icon-180.png', ['assets/icon-180.png', 'image/png']],
+  ['/assets/icon-192.png', ['assets/icon-192.png', 'image/png']],
+  ['/assets/icon-512.png', ['assets/icon-512.png', 'image/png']],
   ['/assets/inter.woff2', ['assets/inter.woff2', 'font/woff2']],
   ['/assets/inter-license.txt', ['assets/inter-license.txt', 'text/plain; charset=utf-8']],
 ]);
@@ -48,7 +52,7 @@ export function buildServer({ env = process.env, fetcher = fetch } = {}) {
     const redirect = (location, headers = {}) => res.writeHead(303, { Location: location, 'Cache-Control': 'no-store', ...headers }).end();
     const sameSite = !req.headers['sec-fetch-site'] || req.headers['sec-fetch-site'] === 'same-origin';
     const validMutation = sameSite && (!req.headers.origin || req.headers.origin === publicUrl?.origin) && req.headers['content-type'] === 'application/json';
-    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'");
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     try {

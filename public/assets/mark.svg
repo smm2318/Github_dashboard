@@ -1,5 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
-  <rect width="36" height="36" rx="10" fill="#a5efc0"/>
-  <path d="M12 12v12m0-3c0-4 10-2 10-8m0 8v3" fill="none" stroke="#14251c" stroke-width="1.8" stroke-linecap="round"/>
-  <g fill="#a5efc0" stroke="#14251c" stroke-width="1.8"><circle cx="12" cy="11" r="2.3"/><circle cx="12" cy="25" r="2.3"/><circle cx="22" cy="11" r="2.3"/><circle cx="22" cy="25" r="2.3"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="mint" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#c8f9d9"/>
+      <stop offset="1" stop-color="#70dca6"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#mint)"/>
+  <g stroke="#163025" stroke-width="3.5" stroke-linecap="round">
+    <path d="M22 22v20m20-20v4c0 11-20 3-20 14" fill="none"/>
+    <g fill="#aff2cb">
+      <circle cx="22" cy="19" r="4"/>
+      <circle cx="42" cy="19" r="4"/>
+      <circle cx="22" cy="45" r="4"/>
+    </g>
+  </g>
 </svg>
