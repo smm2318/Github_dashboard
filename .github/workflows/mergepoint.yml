@@ -60,7 +60,10 @@ jobs:
 
       - name: Launch packaged app (Linux)
         if: runner.os == 'Linux'
-        run: xvfb-run -a dist/linux-unpacked/mergepoint --smoke-test
+        run: |
+          sudo chown root:root dist/linux-unpacked/chrome-sandbox
+          sudo chmod 4755 dist/linux-unpacked/chrome-sandbox
+          xvfb-run -a dist/linux-unpacked/mergepoint --smoke-test
 
       - name: Upload installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
