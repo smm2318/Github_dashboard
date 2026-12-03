@@ -48,7 +48,8 @@ try {
     'server.js', 'github.js', 'package.json', 'public', 'README.md', '.gitignore', '.env.example', 'desktop/start.js', script]);
   sh(tar, ['-xf', snapshot, '-C', app]);
   const template = 'APP_URL=http://localhost:3000\nGITHUB_CLIENT_ID=\nGITHUB_CLIENT_SECRET=\nPORT=3000\n';
-  if (readFileSync(join(app, '.env.example'), 'utf8') !== template) {
+  const savedTemplate = readFileSync(join(app, '.env.example'), 'utf8').replaceAll('\r\n', '\n');
+  if (savedTemplate !== template) {
     throw new Error('.env.example must match the safe defaults with blank OAuth credentials.');
   }
   renameSync(join(app, script), join(app, launcher));
