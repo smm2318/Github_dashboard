@@ -9,6 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 const windows = process.platform === 'win32';
 const mac = process.platform === 'darwin';
+const extract = windows ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'unzip';
 const probe = createServer().listen(0, '127.0.0.1');
 await once(probe, 'listening');
 const { port } = probe.address();
@@ -20,7 +21,7 @@ const app = join(folder, 'Mergepoint');
 const launcher = windows ? 'Start-Mergepoint.cmd' : mac ? 'Start-Mergepoint.command' : 'start-mergepoint.sh';
 let child, closed, output = '', startupError;
 try {
-  execFileSync(windows ? 'tar.exe' : 'unzip', windows
+  execFileSync(extract, windows
     ? ['-xf', resolve(process.argv[2]), '-C', folder]
     : ['-q', resolve(process.argv[2]), '-d', folder]);
   assert.ok(!existsSync(join(app, '.env')), 'The archive must not contain a local .env');

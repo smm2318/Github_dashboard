@@ -35,7 +35,9 @@ const destination = resolve(outputDir);
 const work = mkdtempSync(join(tmpdir(), 'mergepoint-package-'));
 const app = join(work, 'Mergepoint');
 const runtimeDir = join(app, 'runtime');
-const tar = process.platform === 'win32' ? 'tar.exe' : 'tar';
+const tar = process.platform === 'win32'
+  ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
+  : 'tar';
 const sh = (command, args, options) => execFileSync(command, args, { stdio: 'inherit', ...options });
 
 try {
