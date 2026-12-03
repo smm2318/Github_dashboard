@@ -23,15 +23,16 @@ const random = () => randomBytes(32).toString('base64url');
 const matches = (a, b) => Boolean(a && b && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b)));
 const cookies = (req) => new Map((req.headers.cookie ?? '').split(/;\s*/).filter(entry => entry.includes('=')).map(entry => entry.split(/=(.*)/s, 2)));
 
-export function buildServer({ env = process.env, fetcher = fetch } = {}) {
+export function buildServer({ env = process.env, fetcher = fetch, desktopOAuth } = {}) {
   const publicUrl = env.APP_URL ? new URL(env.APP_URL) : null;
   if (publicUrl && (publicUrl.href !== publicUrl.origin + '/' || (publicUrl.protocol !== 'https:' && !(publicUrl.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(publicUrl.hostname))))) {
     throw new Error('APP_URL must be an HTTPS origin or an HTTP localhost origin, without a path.');
   }
-  const configured = Boolean(publicUrl && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
+  const configured = () => Boolean(publicUrl && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
   const redirectUri = publicUrl ? new URL('/auth/github/callback', publicUrl).href : null;
   const sessions = new Map();
   const attempts = new Map();
+  let desktopTicket, generation = 0;
   const secure = publicUrl?.protocol === 'https:';
   const name = key => (secure ? '__Host-' : '') + key;
   const cookie = (key, value, maxAge) => `${name(key)}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
@@ -42,7 +43,6 @@ export function buildServer({ env = process.env, fetcher = fetch } = {}) {
   cleanup.unref();
 
   const server = createServer(async (req, res) => {
-
     const method = req.method;
     const jar = cookies(req);
     const sid = jar.get(name('mp_session'));
@@ -56,17 +56,25 @@ export function buildServer({ env = process.env, fetcher = fetch } = {}) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     try {
+      if (desktopOAuth && req.headers.host !== publicUrl.host) return json(403, { error: 'Invalid app origin.' });
       const path = new URL('http://localhost' + (req.url.startsWith('/') ? req.url : '/invalid-request'));
       if (path.pathname === '/api/session' && method === 'GET') {
-        return json(200, { configured, connected: Boolean(active) });
+        return json(200, { configured: configured(), connected: Boolean(active) });
       }
       if (path.pathname === '/auth/github' && method === 'GET') {
-        if (!configured) return redirect('/?github=configuration#connections');
+        if (!configured()) return redirect('/?github=configuration#connections');
         // A browser must initiate OAuth with an app navigation.
         if (req.headers['sec-fetch-site'] === 'cross-site') return redirect('/#connections');
+        if (desktopOAuth) {
+          if (!desktopTicket || desktopTicket.expires <= Date.now() ||
+              !matches(desktopTicket.value, path.searchParams.get('desktop'))) {
+            return json(403, { error: 'Start GitHub sign-in from the Mergepoint window.' });
+          }
+          desktopTicket = undefined;
+        }
         const state = random(), verifier = random();
         const id = random();
-        attempts.set(id, { state, verifier, expires: Date.now() + 600_000 });
+        attempts.set(id, { state, verifier, generation, expires: Date.now() + 600_000 });
         const authorize = new URL('https://github.com/login/oauth/authorize');
         authorize.search = new URLSearchParams({
           client_id: env.GITHUB_CLIENT_ID, redirect_uri: redirectUri, state,
@@ -80,11 +88,18 @@ export function buildServer({ env = process.env, fetcher = fetch } = {}) {
         const attempt = attempts.get(id);
         attempts.delete(id);
         const clear = cookie('mp_oauth', '', 0);
-        if (!configured || !attempt || attempt.expires <= Date.now() || !matches(attempt.state, path.searchParams.get('state'))) {
-          return redirect('/?github=expired#connections', { 'Set-Cookie': clear });
+        const finish = (status, sessionCookie) => {
+          if (!desktopOAuth) return redirect(status ? '/?github=' + status + '#connections' : '/', {
+            'Set-Cookie': sessionCookie ? [clear, sessionCookie] : clear,
+          });
+          return redirect('/desktop-sign-in/' + (status ? 'retry' : 'complete'), { 'Set-Cookie': clear });
+        };
+        if (!configured() || !attempt || attempt.generation !== generation ||
+            attempt.expires <= Date.now() || !matches(attempt.state, path.searchParams.get('state'))) {
+          return finish('expired');
         }
         const code = path.searchParams.get('code');
-        if (!code) return redirect('/?github=cancelled#connections', { 'Set-Cookie': clear });
+        if (!code) return finish('cancelled');
         try {
           const result = await fetcher('https://github.com/login/oauth/access_token', {
             method: 'POST',
@@ -97,14 +112,31 @@ export function buildServer({ env = process.env, fetcher = fetch } = {}) {
             redirect: 'error',
           });
           const body = await result.json();
-          if (!result.ok || !body.access_token) throw new Error('GitHub connection failed');
+          if (!result.ok || !body.access_token || attempt.generation !== generation) throw new Error('GitHub connection failed');
           sessions.delete(sid);
           const id = random();
-          sessions.set(id, { token: body.access_token, expires: Date.now() + 8 * 60 * 60 * 1000 });
-          return redirect('/', { 'Set-Cookie': [clear, cookie('mp_session', id, 28800)] });
+          const expires = Date.now() + 8 * 60 * 60 * 1000;
+          sessions.set(id, { token: body.access_token, expires });
+          if (desktopOAuth) {
+            try {
+              await desktopOAuth(name('mp_session'), id, expires);
+            } catch (error) {
+              sessions.delete(id);
+              throw error;
+            }
+          }
+          return finish('', cookie('mp_session', id, 28800));
         } catch {
-          return redirect('/?github=failed#connections', { 'Set-Cookie': clear });
+          return finish('failed');
         }
+      }
+      if (desktopOAuth && method === 'GET' &&
+          ['/desktop-sign-in/complete', '/desktop-sign-in/retry'].includes(path.pathname)) {
+        const message = path.pathname.endsWith('/complete')
+          ? 'GitHub connected. You can close this tab and return to Mergepoint.'
+          : 'GitHub sign-in did not finish. Check your OAuth settings and try again from Mergepoint.';
+        return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+          .end('<!doctype html><html lang="en"><meta charset="utf-8"><title>Mergepoint</title><main><h1>Mergepoint</h1><p>' + message + '</p></main></html>');
       }
       if (path.pathname === '/api/session' && method === 'DELETE') {
         if (!validMutation) return json(403, { error: 'This request must come from Mergepoint.' });
@@ -141,6 +173,22 @@ export function buildServer({ env = process.env, fetcher = fetch } = {}) {
       return json(status, { error: error.status ? error.message : 'We could not reach GitHub. Try refreshing in a moment.' });
     }
   });
+  if (desktopOAuth) {
+    server.beginDesktopSignIn = () => {
+      attempts.clear();
+      generation++;
+      desktopTicket = { value: random(), expires: Date.now() + 60_000 };
+      const url = new URL('/auth/github', publicUrl);
+      url.searchParams.set('desktop', desktopTicket.value);
+      return url.href;
+    };
+    server.resetDesktopSignIn = () => {
+      generation++;
+      desktopTicket = undefined;
+      attempts.clear();
+      sessions.clear();
+    };
+  }
   server.on('close', () => clearInterval(cleanup));
   return server;
 }

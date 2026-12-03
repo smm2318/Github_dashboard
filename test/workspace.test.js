@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
+import { get as httpGet } from 'node:http';
 import { test } from 'node:test';
 import { githubClient } from '../github.js';
 import { buildServer } from '../server.js';
 
-const startup = async (t, config) => {
-  const server = buildServer(config).listen(0, '127.0.0.1');
+const listen = async (t, server) => {
+  server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise(resolve => server.close(resolve)));
   return 'http://127.0.0.1:' + server.address().port;
 };
+const startup = (t, config) => listen(t, buildServer(config));
 const cookie = response => response.headers.getSetCookie().at(-1).split(';')[0];
 const get = (base, path, headers) => fetch(base + path, { redirect: 'manual', headers });
 const config = {
@@ -128,6 +130,58 @@ test('OAuth state must match the original browser and cannot be retried', async 
     const failed = await get(base, '/auth/github/callback?code=fixture-code&state=' + value, { Cookie: cookie(start) });
     assert.equal(failed.headers.get('location'), '/?github=expired#connections');
   }
+});
+
+test('desktop OAuth uses a one-time launch ticket and passes the session only to the app', async t => {
+  const host = { Host: 'localhost:3000' };
+  let handoff, challenge;
+  const server = buildServer({
+    env: { ...config, APP_URL: 'http://localhost:3000' },
+    desktopOAuth: async (name, value, expiry) => {
+      assert.equal(name, 'mp_session');
+      assert.ok(expiry > Date.now());
+      handoff = { Cookie: name + '=' + value };
+    },
+    fetcher: async (target, { body }) => {
+      assert.equal(target, 'https://github.com/login/oauth/access_token');
+      assert.equal(body.get('code'), 'desktop-code');
+      assert.equal(body.get('redirect_uri'), 'http://localhost:3000/auth/github/callback');
+      assert.equal(createHash('sha256').update(body.get('code_verifier')).digest('base64url'), challenge);
+      return Response.json({ access_token: 'desktop-token' });
+    },
+  });
+  const base = await listen(t, server);
+  const desktopRequest = (path, headers) => new Promise((resolve, reject) => {
+    httpGet(base + path, { headers }, async response => {
+      try {
+        const chunks = [];
+        for await (const chunk of response) chunks.push(chunk);
+        resolve(new Response(Buffer.concat(chunks), { status: response.statusCode, headers: response.headers }));
+      } catch (error) {
+        reject(error);
+      }
+    }).on('error', reject);
+  });
+  assert.equal((await desktopRequest('/api/session')).status, 403);
+  assert.equal((await desktopRequest('/auth/github', host)).status, 403);
+  const launch = new URL(server.beginDesktopSignIn());
+  const start = await desktopRequest(launch.pathname + launch.search, host);
+  assert.equal(start.status, 303);
+  assert.equal((await desktopRequest(launch.pathname + launch.search, host)).status, 403);
+  const authorize = new URL(start.headers.get('location'));
+  challenge = authorize.searchParams.get('code_challenge');
+  const callback = '/auth/github/callback?code=desktop-code&state=' + authorize.searchParams.get('state');
+  const browser = { ...host, Cookie: cookie(start) };
+  const finish = await desktopRequest(callback, browser);
+  assert.equal(finish.headers.get('location'), '/desktop-sign-in/complete');
+  assert.doesNotMatch(finish.headers.get('set-cookie'), /mp_session/);
+  assert.match(await (await desktopRequest('/desktop-sign-in/complete', host)).text(), /GitHub connected/);
+  assert.deepEqual(await (await desktopRequest('/api/session', browser)).json(), { configured: true, connected: false });
+  assert.deepEqual(await (await desktopRequest('/api/session', { ...host, ...handoff })).json(), { configured: true, connected: true });
+  const replay = await desktopRequest(callback, browser);
+  assert.equal(replay.headers.get('location'), '/desktop-sign-in/retry');
+  server.resetDesktopSignIn();
+  assert.deepEqual(await (await desktopRequest('/api/session', { ...host, ...handoff })).json(), { configured: true, connected: false });
 });
 
 test('GitHub search exposes truncated results and pagination stays on the API origin', async () => {

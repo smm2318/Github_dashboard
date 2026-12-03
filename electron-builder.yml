@@ -1,0 +1,35 @@
+appId: com.mergepoint.workspace
+productName: Mergepoint
+directories:
+  output: dist
+files:
+  - package.json
+  - server.js
+  - github.js
+  - desktop/main.js
+  - desktop/preload.cjs
+  - public/**/*
+  - '!**/.env'
+  - '!**/.env.*'
+icon: public/assets/icon-512.png
+asar: true
+win:
+  target: nsis
+  artifactName: Mergepoint-Windows-x64.exe
+nsis:
+  oneClick: false
+  perMachine: false
+  createDesktopShortcut: true
+mac:
+  target: dmg
+  category: public.app-category.developer-tools
+  identity: "-"
+  artifactName: Mergepoint-macOS.dmg
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Development
+  syncDesktopName: true
+  maintainer: Mergepoint contributors <smm2318@users.noreply.github.com>
+  artifactName: Mergepoint-Linux-x64.${ext}

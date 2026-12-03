@@ -59,6 +59,7 @@ const main = document.querySelector('#main');
 const sidebar = document.querySelector('#sidebar');
 const topbar = document.querySelector('#topbar');
 const searchDialog = document.querySelector('#search-dialog');
+const desktop = window.mergepointDesktop;
 const mark = '<img class="mark" src="/assets/mark.svg" width="36" height="36" alt="">';
 const ghButton = () => `<a class="button primary" href="${session.configured ? '/auth/github' : '#connections'}">${icon('github', 19)} Connect GitHub ${icon('arrow', 16)}</a>`;
 const heading = () => `<div class="page-heading"><p class="eyebrow"><span></span> WORKSPACE</p><div class="heading-line"><div><h1>${views[view][2]}</h1><p>${views[view][3]}</p></div>
@@ -180,18 +181,33 @@ function page() {
   return `<section class="panel view-panel">${warning('organizations')}${workspace.organizations.length ? `<ul class="item-list">${workspace.organizations.map(row => `<li class="repo-row"><span class="item-icon green">${icon('org', 18)}</span><div class="item-content">${openLink(row.url, row.name)}<span class="item-meta description">${h(row.description || 'GitHub organization')}</span></div></li>`).join('')}</ul>` : empty('No organizations to show', 'Your organizations will appear here after import.', 'org')}</section>`;
 }
 
+function desktopSettings(callback) {
+  return `<details class="desktop-settings" ${session.configured ? '' : 'open'}><summary>${session.configured ? 'Change OAuth credentials' : 'Set up GitHub sign-in'}</summary>
+    <ol class="setup-steps"><li>${external(demo.links.oauth, 'Register a GitHub OAuth app')} using <code>${h(location.origin)}</code> as the homepage.</li>
+    <li>Set this authorization callback URL:</li></ol>
+    <div class="callback"><code>${h(callback)}</code><button class="icon-button" data-copy="${h(callback)}" aria-label="Copy local callback URL">${icon('copy', 17)}</button></div>
+    <form id="desktop-settings">
+      <label>Client ID <input name="clientId" required maxlength="256" autocomplete="off" spellcheck="false"></label>
+      <label>Client secret <input name="clientSecret" type="password" required maxlength="256" autocomplete="off"></label>
+      <button class="button subtle" type="submit">Save credentials</button>
+    </form>
+  </details>`;
+}
+
 function connections() {
   const callback = 'http://localhost:3000/auth/github/callback';
   return `<section class="panel connection-panel"><div class="connection-title"><span class="item-icon neutral">${icon('github', 25)}</span><div><h2>GitHub</h2><p>${session.connected ? `Connected as @${h(workspace.user.login)}` : 'Import work from your GitHub account.'}</p></div></div>
   <p>Mergepoint brings in repositories, pull requests and issues you’re involved in, review requests, organizations, and inbox notifications that GitHub makes available to your account.</p>
   ${session.connected ? `<div class="connection-actions">${external(workspace.user.url, 'GitHub profile', 'button subtle')}<button class="button subtle" data-action="disconnect">Disconnect GitHub</button></div>`
     : session.configured ? ghButton()
+    : desktop ? ''
       : `<p class="notice">${icon('issue', 16)} GitHub sign-in has not been configured for this instance. You can explore the demo workspace while it’s being set up.</p>
       <h3>Set up GitHub sign-in</h3><ol class="setup-steps"><li>${external(demo.links.oauth, 'Register a GitHub OAuth app')} and set its homepage to your app’s URL.</li>
       <li>Set the callback URL to your app’s origin followed by <code>/auth/github/callback</code>. For local development:</li></ol>
       <div class="callback"><code>${callback}</code><button class="icon-button" data-copy="${callback}" aria-label="Copy local callback URL">${icon('copy', 17)}</button></div>
       <p>Set <code>APP_URL</code>, <code>GITHUB_CLIENT_ID</code>, and <code>GITHUB_CLIENT_SECRET</code> on the server, then restart Mergepoint.</p>
-      ${external('https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app', 'GitHub OAuth setup guide')}`}
+      <a class="text-link" href="https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app" target="_blank" rel="noopener noreferrer">GitHub OAuth setup guide${icon('external', 15)}</a>`}
+  ${desktop ? desktopSettings(location.origin + '/auth/github/callback') : ''}
   </section>`;
 }
 
@@ -316,6 +332,27 @@ document.addEventListener('click', event => {
     }
     case 'refresh': sync(); break;
     case 'disconnect': disconnect(); break;
+  }
+});
+document.addEventListener('submit', async event => {
+  const form = event.target;
+  if (!desktop || form.id !== 'desktop-settings') return;
+  event.preventDefault();
+  const submit = form.querySelector('button[type=submit]');
+  if (submit.disabled) return;
+  submit.disabled = true;
+  const fields = new FormData(form);
+  try {
+    const { persisted } = await desktop.saveCredentials(fields.get('clientId').trim(), fields.get('clientSecret').trim());
+    session = { configured: true, connected: false };
+    workspace = demo;
+    error = '';
+    render();
+    main.querySelector('a[href="/auth/github"]')?.focus();
+    toast(persisted ? 'Credentials saved. You can now connect GitHub.' : 'Credentials are available until you quit. Secure storage is unavailable.');
+  } catch {
+    toast('Could not save credentials. Check the client ID and secret and try again.');
+    submit.disabled = false;
   }
 });
 document.addEventListener('input', event => {

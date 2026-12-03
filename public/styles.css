@@ -141,6 +141,12 @@ time{flex:none;min-width:46px;text-align:right;color:var(--quiet);font:500 10px/
 .connection-title .item-icon{width:45px;height:45px}
 .connection-actions{display:flex;gap:9px}
 .connection-panel .notice{margin:14px 0}
+.desktop-settings{margin-top:18px;padding-top:14px;border-top:1px solid var(--border)}
+.desktop-settings summary{color:var(--text);font-weight:650;cursor:pointer}
+#desktop-settings{display:grid;gap:12px;margin-top:16px;max-width:380px}
+#desktop-settings label{display:grid;gap:5px;color:var(--text)}
+#desktop-settings input{width:100%;border:1px solid var(--border-strong);border-radius:8px;background:var(--bg);color:var(--text);padding:8px 10px}
+#desktop-settings button{justify-self:start}
 .setup-steps{padding-left:20px;margin:7px 0 8px}
 .setup-steps li{margin:4px 0}
 code{color:#cce6d3;font-size:.91em;overflow-wrap:anywhere}
