@@ -34,8 +34,20 @@ GitHub permissions, organization policies, notification retention, and [GitHub S
 
 OAuth tokens are held on the server in memory for up to eight hours. A server restart clears sessions. For a hosted instance, use HTTPS and a single server process unless you adapt the session store. The OAuth app requests `repo` for private repository access, plus `read:user`, `read:org`, and `notifications`. Disconnecting ends the Mergepoint session; [GitHub’s authorized applications page](https://github.com/settings/applications) lets you revoke the app.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:c98419fd64670767507aff00292a0b4e65976eae63f819d7766b53f166532d65 -->
+
 ## Verification
 
 Run `npm test` to exercise sign-in, paginated imports, partial results, and notification updates against a simulated GitHub API.
+
+## GitHub Actions
+
+[Build Mergepoint](https://github.com/smm2318/Github_dashboard/actions/workflows/mergepoint.yml) runs the tests and uploads `mergepoint.zip` on each push. Open a successful run and download **mergepoint.zip** from **Artifacts**. Extract it and use the local setup above. Actions produces a download; hosting the app and its OAuth callback requires a Node.js server.
+
+Only commit blank OAuth fields in `.env.example`. Keep actual credentials in the ignored local `.env` or in the environment settings of the server where you host Mergepoint.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
